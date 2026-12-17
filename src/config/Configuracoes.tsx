@@ -336,6 +336,8 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
               type="button"
               onClick={() => {
                 setProvedorId(p.id)
+                // Sem token, o nome é opcional (vazio vira "Este computador").
+                setRotulo(p.usaToken ? 'Pessoal' : '')
                 setEstado({ tipo: 'ocioso' })
               }}
               className={`flex-1 rounded-lg border px-3 py-2 text-sm transition ${
@@ -350,7 +352,7 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
         <div className="grid grid-cols-2 gap-3">
           <label className="block">
             <span className="mb-1 block text-xs text-zinc-400">Nome da conta</span>
-            <input value={rotulo} onChange={(e) => setRotulo(e.target.value)} className="entrada w-full" placeholder="Pessoal, Agência…" />
+            <input value={rotulo} onChange={(e) => setRotulo(e.target.value)} className="entrada w-full" placeholder={provedor.usaToken ? 'Pessoal, Agência…' : 'Este computador'} />
           </label>
           {provedor.usaToken && (
             <label className="block">

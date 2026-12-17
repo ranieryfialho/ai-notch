@@ -33,7 +33,8 @@ pub const INFO: ProvedorInfo = ProvedorInfo {
     passos: &[
         "Instale o Antigravity (ou o agy) e use-o com a sua conta normalmente",
         "Não precisa deixar aberto: com o agy instalado, o app consulta sozinho",
-        "Escolha o nome da conta e clique em \"Usar este computador\"",
+        "Se quiser, digite um nome para a conta",
+        "Clique em \"Usar este computador\"",
     ],
     usa_token: false,
 };
