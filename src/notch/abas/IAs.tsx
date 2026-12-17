@@ -48,7 +48,7 @@ export function IAs({ usos, recarregar }: { usos: UsoConta[]; recarregar: () => 
           ) : !u.janelas ? (
             <p className="text-[11px] text-zinc-500">Consultando…</p>
           ) : (
-            <div className="space-y-1.5">
+            <div className={u.janelas.length > 2 ? 'grid grid-cols-2 gap-x-3 gap-y-1.5' : 'space-y-1.5'}>
               {u.janelas.map((j) => {
                 const pct = j.utilizacao ?? 0
                 return (

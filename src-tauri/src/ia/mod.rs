@@ -33,8 +33,8 @@ pub struct ProvedorInfo {
     pub exemplo_token: &'static str,
     pub ajuda: &'static str,
     pub passos: &'static [&'static str],
-    /// Provider com login pelo navegador (OAuth) direto no app.
-    pub login_navegador: bool,
+    /// `false`: não pede token, lê os dados deste computador.
+    pub usa_token: bool,
 }
 
 const PROVEDORES: [&ProvedorInfo; 2] = [&claude::INFO, &antigravity::INFO];
@@ -86,7 +86,7 @@ pub fn validar_token(provedor: &str, token: &str) -> Result<(), String> {
     }
     let (info, valido) = match provedor {
         claude::ID => (&claude::INFO, claude::token_valido(token)),
-        antigravity::ID => (&antigravity::INFO, antigravity::token_valido(token)),
+        antigravity::ID => return Err("O Google Antigravity não usa token.".into()),
         outro => return Err(format!("IA desconhecida: {outro}")),
     };
     if !valido {
@@ -147,6 +147,10 @@ pub async fn ia_salvar_conta(app: AppHandle, provedor: String, rotulo: String, t
 pub async fn ia_remover_conta(app: AppHandle, id: String) -> Result<(), String> {
     let _trava = CONTAS.lock().unwrap();
     let mut contas = ler_contas(&app)?;
+    // Contas do antigo login Google deixam para trás o cliente OAuth no cofre.
+    if contas.iter().any(|c| c.id == id && c.provedor == antigravity::ID && c.id != antigravity::ID_CONTA) {
+        cofre::remover(&app, "antigravity-cliente-oauth")?;
+    }
     contas.retain(|c| c.id != id);
     gravar_contas(&app, &contas)?;
     cofre::remover(&app, &id)
@@ -158,45 +162,43 @@ pub async fn ia_uso(app: AppHandle, id: String) -> Result<Vec<JanelaUso>, String
         let _trava = CONTAS.lock().unwrap();
         ler_contas(&app)?.into_iter().find(|c| c.id == id).ok_or("Conta não encontrada")?
     };
+    if conta.id == antigravity::ID_CONTA {
+        return antigravity::uso(&app).await;
+    }
+    if conta.provedor == antigravity::ID {
+        return Err("O login Google foi removido do app. Remova esta conta e use \"Usar este computador\".".into());
+    }
     let token = cofre::ler(&app, &conta.id)?;
-    buscar_uso(&app, &conta.provedor, &token).await
+    buscar_uso(&conta.provedor, &token).await
 }
 
 /// Testa um token antes de salvar, para a tela de configuração avisar na hora.
 #[tauri::command]
-pub async fn ia_testar_token(app: AppHandle, provedor: String, token: String) -> Result<Vec<JanelaUso>, String> {
+pub async fn ia_testar_token(provedor: String, token: String) -> Result<Vec<JanelaUso>, String> {
     let token = token.trim();
     validar_token(&provedor, token)?;
-    buscar_uso(&app, &provedor, token).await
+    buscar_uso(&provedor, token).await
 }
 
-async fn buscar_uso(app: &AppHandle, provedor: &str, token: &str) -> Result<Vec<JanelaUso>, String> {
+async fn buscar_uso(provedor: &str, token: &str) -> Result<Vec<JanelaUso>, String> {
     let cliente = reqwest::Client::new();
     match provedor {
         claude::ID => claude::uso(&cliente, token).await,
-        antigravity::ID => antigravity::uso(&cliente, &antigravity::cliente_oauth(app)?, token).await,
         outro => Err(format!("IA desconhecida: {outro}")),
     }
 }
 
+/// Passa a acompanhar o Antigravity deste computador, sem login. Adicionar de
+/// novo com outro nome renomeia a conta.
 #[tauri::command]
-pub async fn ia_login_antigravity(app: AppHandle, rotulo: String, plano_usd_mensal: Option<f64>) -> Result<Conta, String> {
-    let refresh_token = antigravity::login_pelo_navegador(&app).await?;
-    salvar(&app, antigravity::ID, &rotulo, &refresh_token, plano_usd_mensal)
-}
-
-/// Client ID configurado para o Antigravity (não é segredo; o secret nunca volta para a tela).
-#[tauri::command]
-pub async fn ia_antigravity_cliente(app: AppHandle) -> Option<String> {
-    antigravity::cliente_oauth(&app).ok().map(|c| c.client_id)
-}
-
-#[tauri::command]
-pub async fn ia_antigravity_salvar_cliente(app: AppHandle, client_id: String, client_secret: String) -> Result<(), String> {
-    antigravity::salvar_cliente_oauth(&app, &client_id, &client_secret)
-}
-
-#[tauri::command]
-pub async fn ia_antigravity_remover_cliente(app: AppHandle) -> Result<(), String> {
-    antigravity::remover_cliente_oauth(&app)
+pub async fn ia_usar_computador(app: AppHandle, rotulo: String) -> Result<Conta, String> {
+    let local = antigravity::conta(&app, &rotulo)?;
+    let _trava = CONTAS.lock().unwrap();
+    let mut contas = ler_contas(&app)?;
+    match contas.iter_mut().find(|c| c.id == local.id) {
+        Some(existente) => existente.rotulo.clone_from(&local.rotulo),
+        None => contas.push(local.clone()),
+    }
+    gravar_contas(&app, &contas)?;
+    Ok(local)
 }

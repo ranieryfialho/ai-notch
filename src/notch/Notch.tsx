@@ -7,7 +7,7 @@ import { api, type EstadoDitado } from '../lib/api'
 import { usePersistido, useConfig, type PaginaNotch } from '../lib/config'
 import { rotuloTecla, tocarBipe, useDitado } from '../lib/ditado'
 import { comPreferencias, corPeriferico, usePerifericos } from '../lib/perifericos'
-import { corUso, duracaoCompacta, mmss } from '../lib/formato'
+import { corUso, duracaoCompacta, janelasCurtas, mmss } from '../lib/formato'
 import { Agua } from './abas/Agua'
 import { Baterias } from './abas/Baterias'
 import { Ditado } from './abas/Ditado'
@@ -674,9 +674,6 @@ function ChipIA({ pct, resetaEm, vertical }: { pct: number; resetaEm: number | n
 
 const NOME_IA: Record<string, string> = { claude: 'Claude', antigravity: 'Antigravity' }
 
-/** "Janela de 5 horas" → "5h", para caber na faixa da espiada. */
-const janelaCurta = (rotulo: string) => rotulo.replace('Janela de ', '').replace(' horas', 'h').replace(' dias', 'd')
-
 /** Faixa fina com todas as contas, aberta pelo canto direito do notch. */
 function EspiadaIAs({ usos }: { usos: UsoConta[] }) {
   return (
@@ -691,11 +688,11 @@ function EspiadaIAs({ usos }: { usos: UsoConta[] }) {
           ) : !u.janelas ? (
             <span className="text-zinc-500">Consultando…</span>
           ) : (
-            u.janelas.map((j) => {
+            u.janelas.map((j, i, todas) => {
               const pct = j.utilizacao ?? 0
               return (
                 <div key={j.rotulo} className="flex flex-1 items-center gap-1.5">
-                  <span className="text-zinc-500">{janelaCurta(j.rotulo)}</span>
+                  <span className="text-zinc-500">{janelasCurtas(todas.map((t) => t.rotulo))[i]}</span>
                   <div className="h-[4px] flex-1 overflow-hidden rounded-full bg-zinc-800">
                     <motion.div
                       className="h-full rounded-full"

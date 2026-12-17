@@ -2,7 +2,7 @@ import { getVersion } from '@tauri-apps/api/app'
 import { emit, listen } from '@tauri-apps/api/event'
 import { disable, enable, isEnabled } from '@tauri-apps/plugin-autostart'
 import { openUrl } from '@tauri-apps/plugin-opener'
-import { BatteryMedium, Bell, BookOpen, Check, Download, Droplet, ExternalLink, Info, Keyboard, Loader2, LogIn, Mic, Monitor, Plus, Sparkles, Timer, Trash2, TriangleAlert } from 'lucide-react'
+import { BatteryMedium, Bell, BookOpen, Check, Download, Droplet, ExternalLink, Info, Keyboard, Loader2, Mic, Monitor, Plus, Sparkles, Timer, Trash2, TriangleAlert } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, mensagemDeErro, type ContaIA, type JanelaUso, type ProvedorIA, type StatusDitado } from '../lib/api'
 import { PAGINAS_NOTCH, useConfig, type Config, type ConfigDitado, type OndePerifericos, type PaginaNotch, type Posicao } from '../lib/config'
@@ -24,7 +24,6 @@ import { corUso, duracaoCurta } from '../lib/formato'
 import { Mascote } from '../notch/Mascote'
 import { useModoBarra } from '../notch/useBarra'
 import { EVENTO_CONTAS_IA } from '../notch/useUsoIA'
-import { clienteIdCurto, ConfigurarClienteGoogle, useClienteGoogle } from './ClienteGoogle'
 import { ComoUsar, DicaEspiada } from './ComoUsar'
 
 type Secao = 'geral' | 'como-usar' | 'ias' | 'ditado' | 'baterias' | 'foco' | 'agua' | 'avisos' | 'sobre'
@@ -184,8 +183,6 @@ function MinhasIAs({ config, atualizar }: PropsSecao) {
   const [provedores, setProvedores] = useState<ProvedorIA[]>([])
   const [contas, setContas] = useState<ContaIA[]>([])
   const [adicionando, setAdicionando] = useState(false)
-  // Muda quando as credenciais do Google mudam: refaz a consulta de cada conta.
-  const [versao, setVersao] = useState(0)
 
   const recarregar = () => api.iaContas().then(setContas).catch(() => setContas([]))
   const avisarNotch = () => void emit(EVENTO_CONTAS_IA)
@@ -196,7 +193,7 @@ function MinhasIAs({ config, atualizar }: PropsSecao) {
   }, [])
 
   const remover = async (conta: ContaIA) => {
-    if (!confirm(`Remover a conta "${conta.rotulo}"? O token sai do cofre do sistema.`)) return
+    if (!confirm(`Remover a conta "${conta.rotulo}"? Ela sai do app e, se houver token, ele sai do cofre.`)) return
     await api.iaRemoverConta(conta.id)
     await recarregar()
     avisarNotch()
@@ -212,7 +209,7 @@ function MinhasIAs({ config, atualizar }: PropsSecao) {
           </Cartao>
         )}
         {contas.map((c) => (
-          <LinhaConta key={`${c.id}-${versao}`} conta={c} provedor={provedores.find((p) => p.id === c.provedor)} remover={() => void remover(c)} />
+          <LinhaConta key={`${c.id}-${c.rotulo}`} conta={c} provedor={provedores.find((p) => p.id === c.provedor)} remover={() => void remover(c)} />
         ))}
       </div>
 
@@ -236,14 +233,6 @@ function MinhasIAs({ config, atualizar }: PropsSecao) {
         </button>
       )}
 
-      <CartaoClienteGoogle
-        temContaAntigravity={contas.some((c) => c.provedor === 'antigravity')}
-        mudou={() => {
-          setVersao((v) => v + 1)
-          avisarNotch()
-        }}
-      />
-
       <Cartao className="mt-8">
         <Campo rotulo="Atualizar a cada" descricao="Cada consulta do Claude é uma chamada real (1 token) à API.">
           <Numero valor={config.ia.intervaloMin} min={1} max={120} sufixo="min" onChange={(v) => atualizar((c) => ({ ...c, ia: { ...c.ia, intervaloMin: v } }))} />
@@ -256,64 +245,6 @@ function MinhasIAs({ config, atualizar }: PropsSecao) {
         Os tokens ficam no cofre de senhas do sistema (Gerenciador de Credenciais, Keychain ou GNOME Keyring), nunca em texto puro na configuração.
       </p>
     </Pagina>
-  )
-}
-
-/** Status das credenciais do Google (Antigravity), com trocar e remover. */
-function CartaoClienteGoogle({ temContaAntigravity, mudou }: { temContaAntigravity: boolean; mudou: () => void }) {
-  const { clienteId, recarregar } = useClienteGoogle()
-  const [editando, setEditando] = useState(false)
-
-  if (clienteId === undefined) return null
-  // Sem conta do Antigravity e sem credenciais: nada a mostrar aqui.
-  if (!clienteId && !temContaAntigravity && !editando) return null
-
-  const remover = async () => {
-    if (!confirm('Remover as credenciais do Google? As contas do Antigravity param de atualizar até você configurar de novo.')) return
-    await api.iaAntigravityRemoverCliente()
-    await recarregar()
-    mudou()
-  }
-
-  return (
-    <div className="mt-6">
-      <p className="mb-2 text-xs font-medium tracking-wide text-zinc-500 uppercase">Credenciais do Google (Antigravity)</p>
-      {editando ? (
-        <ConfigurarClienteGoogle
-          cancelar={() => setEditando(false)}
-          aoSalvar={async () => {
-            setEditando(false)
-            await recarregar()
-            mudou()
-          }}
-        />
-      ) : (
-        <Cartao className={clienteId ? '' : 'border-amber-500/30'}>
-          <div className="flex items-center gap-3 py-3">
-            <div className="flex-1 text-sm">
-              {clienteId ? (
-                <p className="flex items-center gap-1.5 text-zinc-200">
-                  <Check size={14} className="text-green-400" /> Configuradas <span className="text-xs text-zinc-500">({clienteIdCurto(clienteId)})</span>
-                </p>
-              ) : (
-                <>
-                  <p className="text-amber-200">Faltam as credenciais do Google</p>
-                  <p className="text-xs text-zinc-500">Sem elas, as contas do Antigravity não atualizam.</p>
-                </>
-              )}
-            </div>
-            <button type="button" onClick={() => setEditando(true)} className="rounded-lg bg-white/5 px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/10">
-              {clienteId ? 'Trocar' : 'Configurar'}
-            </button>
-            {clienteId && (
-              <button type="button" onClick={() => void remover()} className="rounded-lg px-3 py-1.5 text-xs text-zinc-500 hover:bg-white/5 hover:text-red-400">
-                Remover
-              </button>
-            )}
-          </div>
-        </Cartao>
-      )}
-    </div>
   )
 }
 
@@ -367,9 +298,7 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
   const [rotulo, setRotulo] = useState('Pessoal')
   const [plano, setPlano] = useState('')
   const [token, setToken] = useState('')
-  const [estado, setEstado] = useState<{ tipo: 'ocioso' | 'ocupado' | 'login' } | { tipo: 'erro'; msg: string }>({ tipo: 'ocioso' })
-  const [manual, setManual] = useState(false)
-  const { clienteId, recarregar: recarregarCliente } = useClienteGoogle()
+  const [estado, setEstado] = useState<{ tipo: 'ocioso' | 'ocupado' } | { tipo: 'erro'; msg: string }>({ tipo: 'ocioso' })
 
   const provedor = provedores.find((p) => p.id === provedorId)
   const planoNum = plano.trim() ? Number(plano.replace(',', '.')) : null
@@ -386,10 +315,10 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
     }
   }
 
-  const entrarComGoogle = async () => {
-    setEstado({ tipo: 'login' })
+  const usarComputador = async () => {
+    setEstado({ tipo: 'ocupado' })
     try {
-      await api.iaLoginAntigravity(rotulo, planoNum)
+      await api.iaUsarComputador(rotulo)
       salvo()
     } catch (e) {
       setEstado({ tipo: 'erro', msg: mensagemDeErro(e) })
@@ -397,10 +326,6 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
   }
 
   if (!provedor) return null
-  // Antigravity sem credenciais do Google: primeiro o passo a passo delas.
-  const precisaCliente = provedor.loginNavegador && clienteId === null
-  const mostrarCampoToken = !precisaCliente && (!provedor.loginNavegador || manual)
-
   return (
     <Cartao className="mt-4 border-violet-500/30">
       <div className="space-y-4">
@@ -411,7 +336,6 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
               type="button"
               onClick={() => {
                 setProvedorId(p.id)
-                setManual(false)
                 setEstado({ tipo: 'ocioso' })
               }}
               className={`flex-1 rounded-lg border px-3 py-2 text-sm transition ${
@@ -428,62 +352,35 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
             <span className="mb-1 block text-xs text-zinc-400">Nome da conta</span>
             <input value={rotulo} onChange={(e) => setRotulo(e.target.value)} className="entrada w-full" placeholder="Pessoal, Agência…" />
           </label>
-          <label className="block">
-            <span className="mb-1 block text-xs text-zinc-400">Plano (US$/mês, opcional)</span>
-            <input value={plano} onChange={(e) => setPlano(e.target.value)} className="entrada w-full" placeholder="100" inputMode="decimal" />
-          </label>
+          {provedor.usaToken && (
+            <label className="block">
+              <span className="mb-1 block text-xs text-zinc-400">Plano (US$/mês, opcional)</span>
+              <input value={plano} onChange={(e) => setPlano(e.target.value)} className="entrada w-full" placeholder="100" inputMode="decimal" />
+            </label>
+          )}
         </div>
 
-        {precisaCliente && <ConfigurarClienteGoogle aoSalvar={() => void recarregarCliente()} />}
+        <p className="text-xs text-zinc-400">{provedor.ajuda}</p>
 
-        {!precisaCliente && <p className="text-xs text-zinc-400">{provedor.ajuda}</p>}
-
-        {provedor.loginNavegador && clienteId && (
-          <p className="flex items-center gap-1.5 text-xs text-zinc-500">
-            <Check size={12} className="text-green-400" /> Credenciais do Google configuradas ({clienteIdCurto(clienteId)})
-          </p>
+        {provedor.usaToken && (
+          <label className="block">
+            <span className="mb-1 block text-xs text-zinc-400">{provedor.rotuloToken}</span>
+            <input
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="entrada w-full font-mono"
+              placeholder={provedor.exemploToken}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </label>
         )}
-
-        {provedor.loginNavegador && !precisaCliente && !manual && (
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => void entrarComGoogle()}
-              disabled={estado.tipo === 'login'}
-              className="flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-medium text-zinc-900 transition hover:bg-zinc-200 disabled:opacity-60"
-            >
-              {estado.tipo === 'login' ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />}
-              {estado.tipo === 'login' ? 'Aguardando login no navegador…' : 'Entrar com Google'}
-            </button>
-            <button type="button" onClick={() => setManual(true)} className="text-xs text-zinc-500 underline-offset-2 hover:underline">
-              Colar refresh token manualmente
-            </button>
-          </div>
-        )}
-
-        {mostrarCampoToken && (
-          <>
-            <label className="block">
-              <span className="mb-1 block text-xs text-zinc-400">{provedor.rotuloToken}</span>
-              <input
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                className="entrada w-full font-mono"
-                placeholder={provedor.exemploToken}
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </label>
-            {!provedor.loginNavegador && (
-              <ol className="list-decimal space-y-1 pl-5 text-xs text-zinc-500">
-                {provedor.passos.map((p) => (
-                  <li key={p}>{p}</li>
-                ))}
-              </ol>
-            )}
-          </>
-        )}
+        <ol className="list-decimal space-y-1 pl-5 text-xs text-zinc-500">
+          {provedor.passos.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ol>
 
         {estado.tipo === 'erro' && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-300">{estado.msg}</p>}
 
@@ -491,17 +388,15 @@ function NovaConta({ provedores, cancelar, salvo }: { provedores: ProvedorIA[]; 
           <button type="button" onClick={cancelar} className="rounded-lg px-4 py-2 text-sm text-zinc-400 hover:bg-white/5">
             Cancelar
           </button>
-          {mostrarCampoToken && (
-            <button
-              type="button"
-              onClick={() => void salvar()}
-              disabled={estado.tipo === 'ocupado' || !token.trim()}
-              className="flex items-center gap-2 rounded-lg bg-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-400 disabled:opacity-50"
-            >
-              {estado.tipo === 'ocupado' ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
-              Testar e salvar
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => void (provedor.usaToken ? salvar() : usarComputador())}
+            disabled={estado.tipo === 'ocupado' || (provedor.usaToken && !token.trim())}
+            className="flex items-center gap-2 rounded-lg bg-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-400 disabled:opacity-50"
+          >
+            {estado.tipo === 'ocupado' ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+            {provedor.usaToken ? 'Testar e salvar' : 'Usar este computador'}
+          </button>
         </div>
       </div>
     </Cartao>

@@ -68,7 +68,7 @@ export type ProvedorIA = {
   exemploToken: string
   ajuda: string
   passos: string[]
-  loginNavegador: boolean
+  usaToken: boolean
 }
 
 export type ContaIA = { id: string; provedor: string; rotulo: string; planoUsdMensal: number | null }
@@ -114,12 +114,7 @@ export const api = {
   iaRemoverConta: (id: string) => invoke<void>('ia_remover_conta', { id }),
   iaUso: (id: string) => invoke<JanelaUso[]>('ia_uso', { id }),
   iaTestarToken: (provedor: string, token: string) => invoke<JanelaUso[]>('ia_testar_token', { provedor, token }),
-  iaLoginAntigravity: (rotulo: string, planoUsdMensal: number | null) =>
-    invoke<ContaIA>('ia_login_antigravity', { rotulo, planoUsdMensal }),
-  iaAntigravityCliente: () => invoke<string | null>('ia_antigravity_cliente'),
-  iaAntigravitySalvarCliente: (clientId: string, clientSecret: string) =>
-    invoke<void>('ia_antigravity_salvar_cliente', { clientId, clientSecret }),
-  iaAntigravityRemoverCliente: () => invoke<void>('ia_antigravity_remover_cliente'),
+  iaUsarComputador: (rotulo: string) => invoke<ContaIA>('ia_usar_computador', { rotulo }),
 }
 
 /** Erros dos comandos chegam como string; garante uma mensagem legível. */

@@ -53,3 +53,16 @@ export function corUso(pct: number) {
   if (pct >= 0.6) return '#fbbf24'
   return '#4ade80'
 }
+
+/**
+ * "Janela de 5 horas" → "5h" e "Gemini · 7 dias" → "7d", para as faixas
+ * estreitas. O nome da cota só fica quando a conta mostra mais de uma.
+ */
+export function janelasCurtas(rotulos: string[]) {
+  const piscina = (r: string) => (r.includes(' · ') ? r.split(' · ')[0] : '')
+  const varias = new Set(rotulos.map(piscina)).size > 1
+  return rotulos.map((r) => {
+    const periodo = (r.split(' · ').pop() ?? r).replace('Janela de ', '').replace(' horas', 'h').replace(' dias', 'd')
+    return varias ? `${piscina(r).replace('/GPT', '')} ${periodo}` : periodo
+  })
+}
